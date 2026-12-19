@@ -170,6 +170,8 @@ class Player:
             bullets.append(Bullet(self.x - 16, self.y - 6))
             bullets.append(Bullet(self.x + 16, self.y - 6))
             self.cooldown = 0.16
+            return True
+        return False
 
     def draw(self, surf: pygame.Surface):
         if self.invuln > 0 and int(self.invuln * 16) % 2 == 0:
@@ -263,7 +265,8 @@ def main():
 
         if not game_over and not level_complete:
             level.update(dt)
-            player.update(dt, keys, bullets)
+            if player.update(dt, keys, bullets):
+                audio.play_shoot()
 
             # Spawn enemies from Level 1 timeline
             spec = level.next_enemy_spec(dt)
