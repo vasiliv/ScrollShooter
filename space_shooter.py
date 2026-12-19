@@ -207,6 +207,20 @@ def main():
     font = pygame.font.SysFont("consolas", 22, bold=True)
     big_font = pygame.font.SysFont("consolas", 48, bold=True)
 
+    # Background mystic ambient sound
+    music_loaded = False
+    music_muted = False
+    bg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mystic_bg.wav")
+    if os.path.exists(bg_path):
+        try:
+            pygame.mixer.init()
+            pygame.mixer.music.load(bg_path)
+            pygame.mixer.music.set_volume(0.45)
+            pygame.mixer.music.play(-1)
+            music_loaded = True
+        except pygame.error:
+            pass
+
     def reset_game():
         return (
             Player(),
@@ -261,6 +275,9 @@ def main():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_m and music_loaded:
+                music_muted = not music_muted
+                pygame.mixer.music.set_volume(0.0 if music_muted else 0.45)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r and game_over:
                 (
                     player,
