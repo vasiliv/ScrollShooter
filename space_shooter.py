@@ -5,7 +5,7 @@ import sys
 import pygame
 
 from levels import Level1
-from sound import AudioManager
+from sounds import AudioManager
 
 # --- Configuration ---
 WIDTH, HEIGHT = 600, 800

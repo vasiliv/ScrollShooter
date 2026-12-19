@@ -1,5 +1,5 @@
 import random
-from level import Level
+from .level import Level
 
 
 class Level1(Level):
