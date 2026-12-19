@@ -297,6 +297,7 @@ def main():
                     if b.rect.colliderect(enemy.rect):
                         bullets.remove(b)
                         enemy.hp -= 1
+                        audio.play_hit()
                         spawn_explosion(b.x, b.y, (255, 240, 160), count=5, shake_amt=1.5)
                         if enemy.hp <= 0:
                             score += enemy.score
