@@ -167,8 +167,7 @@ class Player:
 
         firing = keys[pygame.K_SPACE] or keys[pygame.K_z] or pygame.mouse.get_pressed()[0]
         if firing and self.cooldown <= 0:
-            bullets.append(Bullet(self.x - 16, self.y - 6))
-            bullets.append(Bullet(self.x + 16, self.y - 6))
+            bullets.append(Bullet(self.x, self.y - self.h // 2 + 4))
             self.cooldown = 0.16
             return True
         return False
