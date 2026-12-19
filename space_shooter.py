@@ -4,37 +4,20 @@ import random
 import sys
 import pygame
 
+from level import Level
+from sound import AudioManager
+
 # --- Configuration ---
 WIDTH, HEIGHT = 600, 800
 FPS = 60
 TITLE = "Vanguard Scroll — Pygame Space Shooter"
 
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+
 BG_COLOR = (8, 10, 20)
 PLAYER_COLOR = (80, 220, 255)
 BULLET_COLOR = (255, 240, 120)
 HUD_COLOR = (230, 240, 255)
-
-
-class Star:
-    def __init__(self):
-        self.reset(random_y=True)
-
-    def reset(self, random_y: bool = False):
-        self.x = random.uniform(0, WIDTH)
-        self.y = random.uniform(0, HEIGHT) if random_y else -4
-        layer = random.choices([1, 2, 3], weights=[0.55, 0.30, 0.15])[0]
-        self.speed = layer * 1.1 + random.uniform(0, 0.5)
-        self.size = layer
-        shade = 90 + layer * 50
-        self.color = (shade, shade, min(255, shade + 25))
-
-    def update(self, dt: float):
-        self.y += self.speed * dt * 60
-        if self.y > HEIGHT + 4:
-            self.reset(random_y=False)
-
-    def draw(self, surf: pygame.Surface):
-        pygame.draw.rect(surf, self.color, (int(self.x), int(self.y), self.size, self.size))
 
 
 class Particle:
@@ -158,7 +141,7 @@ class Player:
         self.invuln = 0.0
         self.lives = 3
 
-        sprite_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "player_ship.png")
+        sprite_path = os.path.join(ASSETS_DIR, "player_ship.png")
         raw_sprite = pygame.image.load(sprite_path).convert_alpha()
         self.sprite = pygame.transform.smoothscale(raw_sprite, (self.w, self.h))
 
@@ -207,47 +190,29 @@ def main():
     font = pygame.font.SysFont("consolas", 22, bold=True)
     big_font = pygame.font.SysFont("consolas", 48, bold=True)
 
-    # Background mystic ambient sound
-    music_loaded = False
-    music_muted = False
-    bg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mystic_bg.wav")
-    if os.path.exists(bg_path):
-        try:
-            pygame.mixer.init()
-            pygame.mixer.music.load(bg_path)
-            pygame.mixer.music.set_volume(0.45)
-            pygame.mixer.music.play(-1)
-            music_loaded = True
-        except pygame.error:
-            pass
+    audio = AudioManager("mystic_bg.wav", volume=0.45)
 
     def reset_game():
         return (
             Player(),
-            [Star() for _ in range(110)],
+            Level(WIDTH, HEIGHT),
             [],
             [],
             [],
             [],
             0,      # score
-            1,      # wave
-            0,      # kills_in_wave
-            0.9,    # spawn_timer
             0.0,    # shake
             False,  # game_over
         )
 
     (
         player,
-        stars,
+        level,
         bullets,
         enemy_bullets,
         enemies,
         particles,
         score,
-        wave,
-        kills_in_wave,
-        spawn_timer,
         shake,
         game_over,
     ) = reset_game()
@@ -275,21 +240,17 @@ def main():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_m and music_loaded:
-                music_muted = not music_muted
-                pygame.mixer.music.set_volume(0.0 if music_muted else 0.45)
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
+                audio.toggle_mute()
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r and game_over:
                 (
                     player,
-                    stars,
+                    level,
                     bullets,
                     enemy_bullets,
                     enemies,
                     particles,
                     score,
-                    wave,
-                    kills_in_wave,
-                    spawn_timer,
                     shake,
                     game_over,
                 ) = reset_game()
@@ -297,30 +258,16 @@ def main():
         keys = pygame.key.get_pressed()
 
         # Scroll background even on game over
-        for star in stars:
-            star.update(dt)
+        level.update_stars(dt)
 
         if not game_over:
             player.update(dt, keys, bullets)
 
-            # Wave progression
-            wave_target = 8 + wave * 4
-            if kills_in_wave >= wave_target:
-                wave += 1
-                kills_in_wave = 0
-
-            # Spawn enemies
-            spawn_timer -= dt
-            if spawn_timer <= 0:
-                roll = random.random()
-                if wave >= 3 and roll < 0.18:
-                    kind = "cruiser"
-                elif wave >= 2 and roll < 0.50:
-                    kind = "weaver"
-                else:
-                    kind = "scout"
-                enemies.append(Enemy(kind, random.uniform(45, WIDTH - 45), wave))
-                spawn_timer = max(0.35, 1.05 - wave * 0.06) * random.uniform(0.7, 1.25)
+            # Spawn enemies from current level/wave
+            spec = level.next_enemy_spec(dt)
+            if spec is not None:
+                kind, x = spec
+                enemies.append(Enemy(kind, x, level.wave))
 
             # Update bullets
             for b in bullets[:]:
@@ -348,7 +295,7 @@ def main():
                         spawn_explosion(b.x, b.y, (255, 240, 160), count=5, shake_amt=1.5)
                         if enemy.hp <= 0:
                             score += enemy.score
-                            kills_in_wave += 1
+                            level.register_kill()
                             spawn_explosion(enemy.x, enemy.y, enemy.color, count=24, shake_amt=7.0)
                             enemies.remove(enemy)
                             hit = True
@@ -373,8 +320,7 @@ def main():
         canvas = pygame.Surface((WIDTH, HEIGHT))
         canvas.fill(BG_COLOR)
 
-        for star in stars:
-            star.draw(canvas)
+        level.draw_stars(canvas)
         for b in bullets:
             b.draw(canvas)
         for b in enemy_bullets:
@@ -387,7 +333,7 @@ def main():
             p.draw(canvas)
 
         # HUD
-        hud_text = font.render(f"SCORE {score:06d}   WAVE {wave}   LIVES {max(0, player.lives)}", True, HUD_COLOR)
+        hud_text = font.render(f"SCORE {score:06d}   WAVE {level.wave}   LIVES {max(0, player.lives)}", True, HUD_COLOR)
         canvas.blit(hud_text, (16, 14))
 
         if game_over:
