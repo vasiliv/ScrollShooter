@@ -71,32 +71,53 @@ class Bullet:
             pygame.draw.circle(surf, self.color, (int(self.x), int(self.y)), self.radius)
 
 
+def load_enemy_sprites() -> list[pygame.Surface]:
+    enemies_dir = os.path.join(ASSETS_DIR, "enemies")
+    sprites = []
+    for i in range(1, 7):
+        path = os.path.join(enemies_dir, f"enemy_{i}.png")
+        if os.path.exists(path):
+            sprites.append(pygame.image.load(path).convert_alpha())
+    return sprites
+
+
 class Enemy:
-    def __init__(self, kind: str, x: float, wave: int):
+    def __init__(self, kind: str, x: float, wave: int, sprites: list[pygame.Surface] | None = None):
         self.kind = kind
         self.x = x
-        self.y = -36
+        self.y = -42
         self.phase = random.uniform(0, math.tau)
         self.fire_timer = random.uniform(1.0, 2.4)
 
         if kind == "scout":
-            self.w, self.h = 34, 30
+            target_max = 48
             self.vy = 140 + wave * 8
             self.hp = 1 + wave // 4
             self.score = 100
             self.color = (255, 95, 110)
         elif kind == "weaver":
-            self.w, self.h = 40, 34
+            target_max = 56
             self.vy = 105 + wave * 6
             self.hp = 2 + wave // 3
             self.score = 180
             self.color = (255, 165, 60)
         else:  # cruiser
-            self.w, self.h = 56, 46
+            target_max = 70
             self.vy = 65 + wave * 4
             self.hp = 5 + wave // 2
             self.score = 350
             self.color = (190, 90, 255)
+
+        if sprites:
+            raw = random.choice(sprites)
+            rw, rh = raw.get_size()
+            scale = target_max / max(rw, rh)
+            self.w = max(18, int(rw * scale))
+            self.h = max(18, int(rh * scale))
+            self.sprite = pygame.transform.smoothscale(raw, (self.w, self.h))
+        else:
+            self.w, self.h = target_max, int(target_max * 0.85)
+            self.sprite = None
 
     @property
     def rect(self) -> pygame.Rect:
@@ -125,10 +146,13 @@ class Enemy:
 
     def draw(self, surf: pygame.Surface):
         cx, cy = int(self.x), int(self.y)
-        hw, hh = self.w // 2, self.h // 2
-        pts = [(cx, cy + hh), (cx - hw, cy - hh), (cx, cy - hh // 2), (cx + hw, cy - hh)]
-        pygame.draw.polygon(surf, self.color, pts)
-        pygame.draw.polygon(surf, (255, 255, 255), pts, width=2)
+        if self.sprite is not None:
+            surf.blit(self.sprite, self.sprite.get_rect(center=(cx, cy)))
+        else:
+            hw, hh = self.w // 2, self.h // 2
+            pts = [(cx, cy + hh), (cx - hw, cy - hh), (cx, cy - hh // 2), (cx + hw, cy - hh)]
+            pygame.draw.polygon(surf, self.color, pts)
+            pygame.draw.polygon(surf, (255, 255, 255), pts, width=2)
 
 
 class Player:
@@ -193,6 +217,7 @@ def main():
     big_font = pygame.font.SysFont("consolas", 48, bold=True)
 
     audio = AudioManager("mystic_bg.wav", volume=0.45)
+    enemy_sprites = load_enemy_sprites()
 
     def reset_game():
         return (
@@ -271,7 +296,7 @@ def main():
             spec = level.next_enemy_spec(dt)
             if spec is not None:
                 kind, x = spec
-                enemies.append(Enemy(kind, x, level.wave))
+                enemies.append(Enemy(kind, x, level.wave, enemy_sprites))
 
             # Update bullets
             for b in bullets[:]:
