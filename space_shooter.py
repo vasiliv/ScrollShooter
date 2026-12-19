@@ -4,7 +4,7 @@ import random
 import sys
 import pygame
 
-from level import Level
+from levels import Level1
 from sound import AudioManager
 
 # --- Configuration ---
@@ -188,6 +188,7 @@ def main():
     pygame.display.set_caption(TITLE)
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("consolas", 22, bold=True)
+    level_font = pygame.font.SysFont("consolas", 44, bold=True)
     big_font = pygame.font.SysFont("consolas", 48, bold=True)
 
     audio = AudioManager("mystic_bg.wav", volume=0.45)
@@ -195,7 +196,7 @@ def main():
     def reset_game():
         return (
             Player(),
-            Level(WIDTH, HEIGHT),
+            Level1(WIDTH, HEIGHT),
             [],
             [],
             [],
@@ -203,6 +204,7 @@ def main():
             0,      # score
             0.0,    # shake
             False,  # game_over
+            False,  # level_complete
         )
 
     (
@@ -215,6 +217,7 @@ def main():
         score,
         shake,
         game_over,
+        level_complete,
     ) = reset_game()
 
     def spawn_explosion(x: float, y: float, color, count: int = 18, shake_amt: float = 6.0):
@@ -225,7 +228,7 @@ def main():
 
     def damage_player():
         nonlocal game_over
-        if player.invuln > 0 or game_over:
+        if player.invuln > 0 or game_over or level_complete:
             return
         player.lives -= 1
         player.invuln = 1.6
@@ -242,7 +245,7 @@ def main():
                 sys.exit()
             if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
                 audio.toggle_mute()
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_r and game_over:
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_r and (game_over or level_complete):
                 (
                     player,
                     level,
@@ -253,17 +256,16 @@ def main():
                     score,
                     shake,
                     game_over,
+                    level_complete,
                 ) = reset_game()
 
         keys = pygame.key.get_pressed()
 
-        # Scroll background even on game over
-        level.update_stars(dt)
-
-        if not game_over:
+        if not game_over and not level_complete:
+            level.update(dt)
             player.update(dt, keys, bullets)
 
-            # Spawn enemies from current level/wave
+            # Spawn enemies from Level 1 timeline
             spec = level.next_enemy_spec(dt)
             if spec is not None:
                 kind, x = spec
@@ -295,7 +297,6 @@ def main():
                         spawn_explosion(b.x, b.y, (255, 240, 160), count=5, shake_amt=1.5)
                         if enemy.hp <= 0:
                             score += enemy.score
-                            level.register_kill()
                             spawn_explosion(enemy.x, enemy.y, enemy.color, count=24, shake_amt=7.0)
                             enemies.remove(enemy)
                             hit = True
@@ -310,6 +311,12 @@ def main():
                     damage_player()
                 elif enemy.y > HEIGHT + 50:
                     enemies.remove(enemy)
+
+            if level.spawning_done and not enemies:
+                level_complete = True
+        else:
+            # Keep background stars scrolling on end screens
+            level.update_stars(dt)
 
         for p in particles[:]:
             p.update(dt)
@@ -333,8 +340,15 @@ def main():
             p.draw(canvas)
 
         # HUD
-        hud_text = font.render(f"SCORE {score:06d}   WAVE {level.wave}   LIVES {max(0, player.lives)}", True, HUD_COLOR)
+        hud_text = font.render(
+            f"SCORE {score:06d}   TIME {level.formatted_time_left()}   LIVES {max(0, player.lives)}",
+            True,
+            HUD_COLOR,
+        )
         canvas.blit(hud_text, (16, 14))
+        if not game_over and not level_complete and level.elapsed < 5.0:
+            level_title = level_font.render(level.NAME, True, PLAYER_COLOR)
+            canvas.blit(level_title, level_title.get_rect(center=(WIDTH // 2, HEIGHT // 2)))
 
         if game_over:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -344,6 +358,15 @@ def main():
             go_surf = big_font.render("GAME OVER", True, (255, 95, 110))
             sub_surf = font.render(f"Final Score: {score}  —  Press R to Restart", True, HUD_COLOR)
             canvas.blit(go_surf, go_surf.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 26)))
+            canvas.blit(sub_surf, sub_surf.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 28)))
+        elif level_complete:
+            overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 150))
+            canvas.blit(overlay, (0, 0))
+
+            win_surf = big_font.render("LEVEL 1 COMPLETE", True, PLAYER_COLOR)
+            sub_surf = font.render(f"Final Score: {score}  —  Press R to Play Again", True, HUD_COLOR)
+            canvas.blit(win_surf, win_surf.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 26)))
             canvas.blit(sub_surf, sub_surf.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 28)))
 
         offset_x = offset_y = 0
